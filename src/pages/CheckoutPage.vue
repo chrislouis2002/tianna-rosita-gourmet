@@ -2,18 +2,31 @@
   <q-page class="checkout-page q-pa-md">
     <div class="checkout-container">
 
-
       <h2 class="checkout-title">Checkout</h2>
 
+      <q-card class="checkout-card q-pa-md q-mb-md">
+        <h3 class="text-h6 q-mb-sm">Order Type</h3>
+
+        <q-option-group
+          v-model="orderType"
+          :options="orderTypeOptions"
+          type="radio"
+          color="red"
+          inline
+        />
+
+        <div class="text-caption q-mt-sm">
+          Choose whether you will eat at the café or receive your order by delivery.
+        </div>
+      </q-card>
 
       <q-card class="checkout-card q-pa-md q-mb-md">
         <h3 class="text-h6 q-mb-sm">Your Order</h3>
 
-
         <q-list bordered separator>
           <q-item
             v-for="(item, i) in store.cart"
-            :key="i"
+            :key="item.id || i"
           >
             <q-item-section>
               <q-item-label>
@@ -21,34 +34,79 @@
                 <span v-if="item.size">({{ item.size }})</span>
               </q-item-label>
 
-
               <q-item-label caption>
                 Qty: {{ item.quantity }}
               </q-item-label>
+
+              <div
+                v-if="orderType === 'delivery' && item.requiresPackaging"
+                class="packaging-selection q-mt-md"
+              >
+                <div class="text-weight-bold q-mb-sm">
+                  Takeaway packaging
+                </div>
+
+                <div
+                  v-for="portionIndex in item.quantity"
+                  :key="portionIndex"
+                  class="q-mb-sm"
+                >
+                  <q-select
+                    v-model="item.packagingSelections[portionIndex - 1]"
+                    :options="packagingOptions"
+                    :label="`Portion ${portionIndex} packaging`"
+                    outlined
+                    dense
+                    emit-value
+                    map-options
+                    clearable
+                  />
+                </div>
+              </div>
+
+              <q-item-label
+                v-else-if="orderType === 'delivery' && !item.requiresPackaging"
+                caption
+              >
+                No takeaway packaging required for this item.
+              </q-item-label>
             </q-item-section>
 
-
             <q-item-section side>
-              ₦{{ (item.price * item.quantity).toLocaleString() }}
+              ₦{{ formatNaira(item.price * item.quantity) }}
             </q-item-section>
           </q-item>
         </q-list>
 
+        <div class="checkout-total-breakdown">
+          <div class="checkout-summary-row">
+            <span>Food subtotal</span>
+            <strong>₦{{ formatNaira(store.cartTotal) }}</strong>
+          </div>
 
-        <div class="checkout-total">
-          Total: ₦{{ store.cartTotal.toLocaleString() }}
+          <div class="checkout-summary-row">
+            <span>Packaging fees</span>
+            <strong>₦{{ formatNaira(packagingTotal) }}</strong>
+          </div>
+
+          <div class="checkout-summary-row checkout-grand-total">
+            <span>Total to pay</span>
+            <strong>₦{{ formatNaira(grandTotal) }}</strong>
+          </div>
+
+          <div
+            v-if="orderType === 'delivery' && !packagingComplete"
+            class="text-negative text-caption q-mt-sm"
+          >
+            Please select packaging for every portion that requires it.
+          </div>
         </div>
       </q-card>
 
-
-
-
       <template v-if="!bankTransferStarted">
-
 
         <q-card class="checkout-card q-pa-md q-mb-md">
           <h3 class="text-h6 q-mb-sm">Your Details</h3>
-
 
           <q-input
             v-model="customer.name"
@@ -57,7 +115,6 @@
             dense
             class="q-mb-sm"
           />
-
 
           <q-input
             v-model="customer.email"
@@ -68,34 +125,39 @@
             class="q-mb-sm"
           />
 
-
           <q-input
             v-model="customer.phone"
             label="Phone Number"
             outlined
             dense
+            class="q-mb-sm"
+          />
+
+          <q-input
+            v-if="orderType === 'delivery'"
+            v-model="customer.address"
+            label="Delivery Address"
+            type="textarea"
+            outlined
+            dense
+            class="q-mt-sm"
+            hint="Enter the full address where your order should be delivered."
           />
         </q-card>
-
-
-
 
         <q-card class="checkout-card payment-option q-mb-md">
           <q-card-section>
             <div class="payment-option-title">
               <span>💳</span>
 
-
               <div>
                 <strong>Paystack</strong>
-
 
                 <div class="payment-unavailable">
                   Temporarily Unavailable
                 </div>
               </div>
             </div>
-
 
             <p class="payment-note">
               Online card payments are temporarily unavailable.
@@ -104,20 +166,14 @@
           </q-card-section>
         </q-card>
 
-
-
-
         <q-card class="checkout-card payment-option">
           <q-card-section>
-
 
             <div class="payment-option-title">
               <span>🏦</span>
 
-
               <div>
                 <strong>Bank Transfer</strong>
-
 
                 <div class="payment-available">
                   Available Now
@@ -125,45 +181,32 @@
               </div>
             </div>
 
-
             <p class="payment-note">
-              Transfer the exact amount to our business account.
+              Transfer the exact amount shown in your order summary
+              to our business account.
             </p>
-
 
             <q-btn
               label="Pay by Bank Transfer"
               color="red"
               class="full-width q-py-sm"
-              :disable="
-                !customer.name ||
-                !customer.email ||
-                !customer.phone ||
-                !store.cart.length
-              "
+              :disable="!canStartTransfer"
               :loading="startingTransfer"
               @click="startBankTransfer"
             />
 
-
           </q-card-section>
         </q-card>
 
-
       </template>
-
-
-
 
       <q-card
         v-if="bankTransferStarted"
         class="checkout-card bank-transfer-card q-pa-md"
       >
 
-
         <div class="transfer-header">
           <h3>🏦 Bank Transfer</h3>
-
 
           <div class="timer">
             Time remaining:
@@ -171,49 +214,34 @@
           </div>
         </div>
 
-
         <q-separator class="q-my-md" />
-
-
-
 
         <div class="transfer-amount">
           <span>Amount to Transfer</span>
 
-
           <strong>
-            ₦{{ store.cartTotal.toLocaleString() }}
+            ₦{{ formatNaira(grandTotal) }}
           </strong>
         </div>
 
-
-
-
         <div class="bank-details">
-
 
           <div class="bank-detail">
             <span>Bank Name</span>
             <strong>Moniepoint</strong>
           </div>
 
-
           <div class="bank-detail">
             <span>Account Name</span>
             <strong>Tiannas Treats Cafe</strong>
           </div>
-
 
           <div class="bank-detail account-number">
             <span>Account Number</span>
             <strong>7069637571</strong>
           </div>
 
-
         </div>
-
-
-
 
         <q-banner
           v-if="transferExpired"
@@ -223,18 +251,13 @@
           Please refresh the page and start again.
         </q-banner>
 
-
-
-
         <template v-else>
-
 
           <p class="transfer-instructions">
             Please transfer the exact amount above to the account details
             provided. After completing your transfer, click the button below
             and send your payment receipt to us on WhatsApp.
           </p>
-
 
           <q-btn
             label="I've Made the Transfer — Send Receipt on WhatsApp"
@@ -243,19 +266,13 @@
             @click="sendReceiptToWhatsApp"
           />
 
-
         </template>
 
-
       </q-card>
-
 
     </div>
   </q-page>
 </template>
-
-
-
 
 <script>
 import {
@@ -266,10 +283,8 @@ import {
   onBeforeUnmount
 } from "vue";
 
-
 import { useMenu } from "stores/menus";
 import { db } from "src/firebase";
-
 
 import {
   collection,
@@ -277,50 +292,123 @@ import {
   serverTimestamp
 } from "firebase/firestore";
 
-
-
-
 export default defineComponent({
   name: "CheckoutPage",
-
 
   setup() {
     const store = useMenu();
 
-
     const customer = reactive({
       name: "",
       email: "",
-      phone: ""
+      phone: "",
+      address: ""
     });
 
+    const orderType = ref("");
+
+    const orderTypeOptions = [
+      { label: "Eating In", value: "eating_in" },
+      { label: "Delivery", value: "delivery" }
+    ];
+
+    const packagingOptions = [
+      { label: "Small pack — ₦500", value: 500 },
+      { label: "Large pack — ₦1,000", value: 1000 }
+    ];
+
+    // Ensure every packaging-required portion has its own selection slot.
+    store.cart.forEach((item) => {
+      if (item.requiresPackaging) {
+        if (!Array.isArray(item.packagingSelections)) {
+          item.packagingSelections = [];
+        }
+
+        while (item.packagingSelections.length < item.quantity) {
+          item.packagingSelections.push(null);
+        }
+
+        if (item.packagingSelections.length > item.quantity) {
+          item.packagingSelections.length = item.quantity;
+        }
+      }
+    });
 
     const bankTransferStarted = ref(false);
     const startingTransfer = ref(false);
     const transferExpired = ref(false);
 
-
     const timeRemaining = ref(15 * 60);
-
 
     let timerInterval = null;
 
-
     const orderId = ref(null);
+    const orderSnapshot = ref(null);
 
+    const formatNaira = (amount) =>
+      Number(amount || 0).toLocaleString("en-NG");
 
+    const packagingTotal = computed(() => {
+      if (orderType.value !== "delivery") {
+        return 0;
+      }
 
+      return store.cart.reduce((total, item) => {
+        if (!item.requiresPackaging) {
+          return total;
+        }
+
+        const selections = Array.isArray(item.packagingSelections)
+          ? item.packagingSelections
+          : [];
+
+        return total + selections
+          .slice(0, item.quantity)
+          .reduce((sum, price) => sum + (Number(price) || 0), 0);
+      }, 0);
+    });
+
+    const grandTotal = computed(() =>
+      Number(store.cartTotal || 0) + packagingTotal.value
+    );
+
+    const packagingComplete = computed(() => {
+      if (orderType.value !== "delivery") {
+        return true;
+      }
+
+      return store.cart.every((item) => {
+        if (!item.requiresPackaging) {
+          return true;
+        }
+
+        const selections = item.packagingSelections || [];
+
+        return Array.from(
+          { length: item.quantity },
+          (_, index) => selections[index]
+        ).every((price) => price === 500 || price === 1000);
+      });
+    });
+
+    const canStartTransfer = computed(() => {
+      return Boolean(
+        orderType.value &&
+        customer.name.trim() &&
+        customer.email.trim() &&
+        customer.phone.trim() &&
+        (orderType.value !== "delivery" || customer.address.trim()) &&
+        store.cart.length &&
+        packagingComplete.value
+      );
+    });
 
     const formattedTime = computed(() => {
       const minutes = Math.floor(timeRemaining.value / 60);
       const seconds = timeRemaining.value % 60;
 
-
       return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
     });
-
-
-
 
     const saveOrder = async (orderData) => {
       const orderRef = await addDoc(
@@ -331,16 +419,11 @@ export default defineComponent({
         }
       );
 
-
       return orderRef.id;
     };
 
-
-
-
     const startCountdown = () => {
       clearInterval(timerInterval);
-
 
       timerInterval = setInterval(() => {
         if (timeRemaining.value <= 0) {
@@ -349,63 +432,67 @@ export default defineComponent({
           return;
         }
 
-
         timeRemaining.value--;
       }, 1000);
     };
 
-
-
-
     const startBankTransfer = async () => {
-      if (
-        !customer.name ||
-        !customer.email ||
-        !customer.phone ||
-        !store.cart.length
-      ) {
+      if (!canStartTransfer.value) {
         return;
       }
 
-
       startingTransfer.value = true;
 
-
       try {
-        const newOrderId = await saveOrder({
-          customerName: customer.name,
-          customerEmail: customer.email,
-          customerPhone: customer.phone,
+        const items = store.cart.map((item) => {
+          const selections = item.requiresPackaging &&
+            orderType.value === "delivery"
+            ? (item.packagingSelections || []).slice(0, item.quantity)
+            : [];
 
+          const itemPackagingFee = selections.reduce(
+            (sum, price) => sum + (Number(price) || 0),
+            0
+          );
 
-          items: store.cart.map((item) => ({
-            ...item
-          })),
-
-
-          total: store.cartTotal,
-
-
-          paymentMethod: "bank_transfer",
-
-
-          status: "awaiting_payment_confirmation",
-
-
-          transferSessionStartedAt: new Date().toISOString()
+          return {
+            ...item,
+            packagingSelections: selections,
+            packagingFee: itemPackagingFee
+          };
         });
 
+        const orderData = {
+          customerName: customer.name.trim(),
+          customerEmail: customer.email.trim(),
+          customerPhone: customer.phone.trim(),
+
+          orderType: orderType.value,
+          deliveryAddress: orderType.value === "delivery"
+            ? customer.address.trim()
+            : "",
+
+          items,
+
+          foodSubtotal: Number(store.cartTotal),
+          packagingTotal: Number(packagingTotal.value),
+          total: Number(grandTotal.value),
+
+          paymentMethod: "bank_transfer",
+          status: "awaiting_payment_confirmation",
+          transferSessionStartedAt: new Date().toISOString()
+        };
+
+        const newOrderId = await saveOrder(orderData);
 
         orderId.value = newOrderId;
-
+        orderSnapshot.value = orderData;
 
         bankTransferStarted.value = true;
         transferExpired.value = false;
         timeRemaining.value = 15 * 60;
 
-
         startCountdown();
-
 
       } catch (error) {
         console.error(
@@ -413,99 +500,90 @@ export default defineComponent({
           error
         );
 
-
         alert(
           "Something went wrong while creating your order. Please try again."
         );
-
 
       } finally {
         startingTransfer.value = false;
       }
     };
 
-
-
-
     const sendReceiptToWhatsApp = () => {
-      if (transferExpired.value) {
+      if (transferExpired.value || !orderSnapshot.value) {
         return;
       }
 
-
       clearInterval(timerInterval);
 
+      const savedOrder = orderSnapshot.value;
 
-      const orderItems = store.cart
-        .map(
-          (item) =>
-            `• ${item.name}${
-              item.size ? ` (${item.size})` : ""
-            } × ${item.quantity}`
-        )
-        .join("\n");
+      const orderItems = savedOrder.items.map((item) => {
+        let line = `• ${item.name}${item.size ? ` (${item.size})` : ""} × ${item.quantity}`;
 
+        if (savedOrder.orderType === "delivery" && item.requiresPackaging) {
+          const packagingLines = item.packagingSelections.map(
+            (price, index) =>
+              `   Portion ${index + 1}: ₦${formatNaira(price)} pack`
+          );
 
+          line += `\n${packagingLines.join("\n")}`;
+          line += `\n   Packaging subtotal: ₦${formatNaira(item.packagingFee)}`;
+        } else if (savedOrder.orderType === "eating_in") {
+          line += "\n   Packaging: Not applicable";
+        } else {
+          line += "\n   Packaging: Not required";
+        }
 
+        return line;
+      }).join("\n\n");
 
       const message =
 `Hello Tiannas Treats Cafe,
 
-
 I have completed my bank transfer.
-
 
 Order ID: ${orderId.value}
 
+Name: ${savedOrder.customerName}
+Email: ${savedOrder.customerEmail}
+Phone: ${savedOrder.customerPhone}
 
-Name: ${customer.name}
-
-
-Phone: ${customer.phone}
-
-
-Amount Paid: ₦${store.cartTotal.toLocaleString()}
-
+Order Type: ${savedOrder.orderType === "delivery" ? "Delivery" : "Eating In"}
+${savedOrder.orderType === "delivery" ? `Delivery Address: ${savedOrder.deliveryAddress}` : ""}
 
 Order:
 ${orderItems}
 
+Food Subtotal: ₦${formatNaira(savedOrder.foodSubtotal)}
+Packaging Total: ₦${formatNaira(savedOrder.packagingTotal)}
+Final Amount Paid: ₦${formatNaira(savedOrder.total)}
 
 I will attach my transfer receipt below.`;
 
-
-
-
       const whatsappNumber = "2348129691245";
 
-
       const whatsappUrl =
-        `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
-          message
-        )}`;
+        `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
 
-
-
-
-      window.open(
-        whatsappUrl,
-        "_blank"
-      );
+      window.open(whatsappUrl, "_blank");
     };
-
-
-
 
     onBeforeUnmount(() => {
       clearInterval(timerInterval);
     });
 
-
-
-
     return {
       store,
       customer,
+      orderType,
+      orderTypeOptions,
+      packagingOptions,
+      packagingTotal,
+      grandTotal,
+      packagingComplete,
+      canStartTransfer,
+      formatNaira,
       bankTransferStarted,
       startingTransfer,
       transferExpired,
@@ -516,9 +594,6 @@ I will attach my transfer receipt below.`;
   }
 });
 </script>
-
-
-
 
 <style scoped>
 .checkout-page {

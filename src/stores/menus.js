@@ -63,6 +63,7 @@ export const useMenu = defineStore("menu", {
             description: data.description || "",
             size: data.size || "",
             popular: data.popular === true,
+            requiresPackaging: data.requiresPackaging === true,
           });
         });
 
@@ -78,10 +79,22 @@ export const useMenu = defineStore("menu", {
     // ✅ Add item to cart (used by + button)
     addToCart(item) {
       const existing = this.cart.find((c) => c.id === item.id);
+
       if (existing) {
+        if (existing.requiresPackaging) {
+          if (!Array.isArray(existing.packagingSelections)) {
+            existing.packagingSelections = Array(existing.quantity || 0).fill(null);
+          }
+          existing.packagingSelections.push(null);
+        }
+
         existing.quantity += 1;
       } else {
-        this.cart.push({ ...item, quantity: 1 });
+        this.cart.push({
+          ...item,
+          quantity: 1,
+          packagingSelections: item.requiresPackaging ? [null] : []
+        });
       }
     },
 
@@ -93,8 +106,14 @@ export const useMenu = defineStore("menu", {
     // ✅ Decrease item quantity (used by - button)
     decreaseQuantity(item) {
       const existing = this.cart.find((c) => c.id === item.id);
+
       if (existing) {
         existing.quantity -= 1;
+
+        if (existing.requiresPackaging && Array.isArray(existing.packagingSelections)) {
+          existing.packagingSelections.pop();
+        }
+
         if (existing.quantity <= 0) {
           this.removeFromCart(item);
         }

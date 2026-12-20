@@ -125,6 +125,7 @@
               <q-input v-model="menuForm.image" label="Image (optional)" outlined class="q-mb-sm" />
               <q-toggle v-model="menuForm.available" label="Available (show to customers)" />
               <q-toggle v-model="menuForm.popular" label="⭐ Show in Popular Picks" />
+              <q-toggle v-model="menuForm.requiresPackaging" label="Requires takeaway packaging" />
             </q-card-section>
 
             <q-card-actions align="right">
@@ -216,7 +217,9 @@ const menuForm = ref({
   category: "",
   description: "",
   image: "",
-  available: true
+  available: true,
+  popular: false,
+  requiresPackaging: false
 })
 const editingItem = ref(null)
 
@@ -301,7 +304,7 @@ async function clearAllOrders() {
 
 // MENU FUNCTIONS
 function openAddDialog() {
-  menuForm.value = { name: "", price: 0, category: "", description: "", image: "", available: true, popular: false }
+  menuForm.value = { name: "", price: 0, category: "", description: "", image: "", available: true, popular: false, requiresPackaging: false }
   editingItem.value = null
   showDialog.value = true
 }
@@ -315,7 +318,8 @@ function openEditDialog(item) {
     description: item.description || "",
     image: item.image || "",
     available: item.available === undefined ? true : item.available,
-    popular: item.popular === true
+    popular: item.popular === true,
+    requiresPackaging: item.requiresPackaging === true
   }
   editingItem.value = item
   showDialog.value = true
@@ -335,6 +339,7 @@ async function saveMenuItem() {
     image: menuForm.value.image || "",
     available: !!menuForm.value.available,
     popular: !!menuForm.value.popular,
+    requiresPackaging: !!menuForm.value.requiresPackaging,
     createdAt: serverTimestamp()
   }
 
