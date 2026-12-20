@@ -539,7 +539,7 @@ export default defineComponent({
       }).join("\n\n");
 
       const message =
-`Hello Tiannas Treats Cafe,
+`Hello Tianna Rosita,
 
 I have completed my bank transfer.
 
